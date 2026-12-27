@@ -6,6 +6,28 @@ import { buildUserscript } from "@peeks/shared/build";
 const packageDir = path.dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(path.join(packageDir, "package.json"), "utf8"));
 
+const COPYMANGA_HOSTS = [
+  "mangacopy.com",
+  "*.mangacopy.com",
+  "2026copy.com",
+  "*.2026copy.com",
+  "2025copy.com",
+  "*.2025copy.com",
+  "copy20.com",
+  "*.copy20.com",
+  "copy5000.com",
+  "*.copy5000.com",
+  "*.copymanga.tv",
+  "*.copymanga.site",
+  "*.copymanga.org",
+];
+
+const COPYMANGA_PATHS = ["/comic/*", "/h5", "/h5/*"];
+
+const matches = COPYMANGA_HOSTS.flatMap((host) =>
+  COPYMANGA_PATHS.map((routePath) => `*://${host}${routePath}`),
+);
+
 await buildUserscript({
   name: "CopyPeek",
   version: pkg.version,
@@ -14,15 +36,6 @@ await buildUserscript({
   entry: path.join(packageDir, "src/index.ts"),
   outfile: path.resolve(packageDir, "../../dist/copypeek.user.js"),
   installUrl: process.env.COPYPEEK_INSTALL_URL?.trim(),
-  matches: [
-    "*://mangacopy.com/comic/*/chapter/*",
-    "*://*.mangacopy.com/comic/*/chapter/*",
-    "*://copy20.com/comic/*/chapter/*",
-    "*://*.copy20.com/comic/*/chapter/*",
-    "*://*.2025copy.com/comic/*/chapter/*",
-    "*://*.2026copy.com/comic/*/chapter/*",
-    "*://*.copymanga.tv/comic/*/chapter/*",
-    "*://*.copymanga.site/comic/*/chapter/*",
-    "*://*.copymanga.org/comic/*/chapter/*",
-  ],
+  extraGrants: ["unsafeWindow"],
+  matches,
 });
