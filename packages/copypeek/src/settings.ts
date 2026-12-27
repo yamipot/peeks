@@ -48,9 +48,9 @@ export function mountCopyPeekSettings(
     title: "CopyPeek",
     initial,
     items: [
+      { key: "hideH5Notice", label: "隐藏公告" },
       { key: "readerEnabled", label: "阅读器" },
       { key: "h5OpenInOtherDomain", label: "H5 下用其他域名阅读" },
-      { key: "hideH5Notice", label: "隐藏公告" },
       {
         type: "text",
         key: "readerDomains",

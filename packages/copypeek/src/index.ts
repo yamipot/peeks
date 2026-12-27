@@ -11,8 +11,10 @@ import { fetchChapter, parseChapterDocument, type CopyChapter } from "./site/cha
 import { isPersonPath, watchCloudBrowseResponses } from "./site/cloudSync";
 import { mountComicPage } from "./site/comicPage";
 import { watchH5Notice } from "./site/h5Notice";
+import { mountH5RecordPage } from "./site/h5RecordPage";
 import {
   buildPcChapterUrl,
+  isH5BrowseHistoryPath,
   isH5ChapterPath,
   isH5Path,
   parseChapterUrl,
@@ -272,6 +274,16 @@ whenDomReady(() => {
           refreshActiveComic = null;
           activeKey = "h5-chapter";
           disposeActive = mountH5ChapterTip();
+          return;
+        }
+
+        if (isH5BrowseHistoryPath(window.location.pathname)) {
+          if (activeKey === "h5-record") return;
+          disposeActive?.();
+          activeComicPath = null;
+          refreshActiveComic = null;
+          activeKey = "h5-record";
+          disposeActive = mountH5RecordPage();
           return;
         }
 

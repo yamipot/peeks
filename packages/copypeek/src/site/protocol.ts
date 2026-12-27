@@ -27,6 +27,10 @@ export function isH5ChapterPath(pathname: string): boolean {
   return H5_CHAPTER_PATH_RE.test(pathname);
 }
 
+export function isH5BrowseHistoryPath(pathname: string): boolean {
+  return pathname === "/h5/personal/personalRecord" || pathname === "/h5/personal/personalRecord/";
+}
+
 export function getBrowseHistoryPath(pathname: string): string {
   return isH5Path(pathname) ? "/h5/personal/personalRecord" : "/web/person/liulan";
 }
