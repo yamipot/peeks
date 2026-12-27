@@ -1,8 +1,8 @@
 import { deleteGmValue, listGmKeys, readGmJson, writeGmJson } from "@peeks/shared";
-import { DEFAULT_MAX_HISTORY_COMICS } from "./settings";
 import type { CloudBrowseItem } from "./site/cloudSync";
 
 const HISTORY_KEY_PREFIX = "copypeek:history:";
+const MAX_HISTORY_COMICS = 5000;
 
 export type ComicReadRecord = {
   chapterUuid: string;
@@ -29,14 +29,13 @@ export async function getLocalComicHistory(
 export async function saveLocalComicHistory(
   comicPath: string,
   record: Omit<ComicReadRecord, "updatedAt"> & { updatedAt?: number },
-  maxComics: number = DEFAULT_MAX_HISTORY_COMICS,
 ): Promise<void> {
   const key = historyKey(comicPath);
   const isNewComic = !knownComics.has(comicPath) && (await readGmJson(key, null)) === null;
   await writeGmJson(key, { ...record, updatedAt: record.updatedAt ?? Date.now() });
   knownComics.add(comicPath);
   if (isNewComic) {
-    await pruneExcessHistory(maxComics);
+    await pruneExcessHistory();
   }
 }
 
@@ -47,38 +46,29 @@ export async function saveLocalComicHistory(
  */
 export async function syncCloudHistory(
   items: readonly CloudBrowseItem[],
-  maxComics: number = DEFAULT_MAX_HISTORY_COMICS,
 ): Promise<string[]> {
   const updated: string[] = [];
   for (const item of items) {
     const local = await getLocalComicHistory(item.comicPath);
     if (!local || local.chapterUuid !== item.chapterUuid) {
-      await saveLocalComicHistory(
-        item.comicPath,
-        {
-          chapterUuid: item.chapterUuid,
-          chapterTitle: item.chapterTitle,
-          pageNum: null,
-          totalPages: null,
-        },
-        maxComics,
-      );
+      await saveLocalComicHistory(item.comicPath, {
+        chapterUuid: item.chapterUuid,
+        chapterTitle: item.chapterTitle,
+        pageNum: null,
+        totalPages: null,
+      });
       updated.push(item.comicPath);
     } else if (item.chapterTitle && !local.chapterTitle) {
-      await saveLocalComicHistory(
-        item.comicPath,
-        { ...local, chapterTitle: item.chapterTitle },
-        maxComics,
-      );
+      await saveLocalComicHistory(item.comicPath, { ...local, chapterTitle: item.chapterTitle });
       updated.push(item.comicPath);
     }
   }
   return updated;
 }
 
-async function pruneExcessHistory(maxComics: number): Promise<void> {
+async function pruneExcessHistory(): Promise<void> {
   const keys = (await listGmKeys()).filter((key) => key.startsWith(HISTORY_KEY_PREFIX));
-  const excess = keys.length - maxComics;
+  const excess = keys.length - MAX_HISTORY_COMICS;
   if (excess <= 0) return;
 
   const entries = await Promise.all(

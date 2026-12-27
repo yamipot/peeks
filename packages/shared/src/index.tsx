@@ -5,6 +5,7 @@ import type {
   ReaderCustomization,
   ReaderSettings,
   ReadingViewOptions,
+  UiScale,
 } from "@ehpeek/reader/interfaces";
 import { createOverlayHost, OverlayHostProvider } from "@ehpeek/reader/kit/Widgets";
 export {
@@ -73,13 +74,17 @@ export function createGmCustomization(
   };
 }
 
+function defaultUiScale(): UiScale {
+  return window.matchMedia("(pointer: coarse)").matches ? "xlarge" : "small";
+}
+
 export async function mountUserscriptReadingView(
   id: string,
   options: ReadingViewOptions,
 ): Promise<void> {
   const gmSettings = await loadGmReaderSettings(`${id}:reader-settings`);
   const texts = options.texts ?? readerLocales["zh-CN"];
-  const host = options.host ?? createOverlayHost(document.body, options.uiScale ?? "small", texts, {
+  const host = options.host ?? createOverlayHost(document.body, options.uiScale ?? defaultUiScale(), texts, {
     zIndex: TOP_Z_INDEX,
   });
 

@@ -8,20 +8,17 @@ export const DEFAULT_READER_DOMAINS = [
 ] as const;
 
 export const DEFAULT_READER_DOMAINS_TEXT = DEFAULT_READER_DOMAINS.join(", ");
-export const DEFAULT_MAX_HISTORY_COMICS = 5000;
 
 export type CopyPeekSettings = {
   readerEnabled: boolean;
   h5OpenInOtherDomain: boolean;
   readerDomains: string;
-  maxHistoryComics: number;
 };
 
 const DEFAULT_SETTINGS: CopyPeekSettings = {
   readerEnabled: true,
   h5OpenInOtherDomain: true,
   readerDomains: "",
-  maxHistoryComics: DEFAULT_MAX_HISTORY_COMICS,
 };
 
 export async function loadCopyPeekSettings(): Promise<CopyPeekSettings> {
@@ -49,13 +46,6 @@ export function mountCopyPeekSettings(
         key: "readerDomains",
         label: "阅读器域名列表（逗号分隔）",
         placeholder: DEFAULT_READER_DOMAINS_TEXT,
-      },
-      {
-        type: "number",
-        key: "maxHistoryComics",
-        label: "最大历史记录数",
-        min: 1,
-        placeholder: String(DEFAULT_MAX_HISTORY_COMICS),
       },
     ],
     onChange: (next, prev) => {

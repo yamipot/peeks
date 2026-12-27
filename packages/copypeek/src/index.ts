@@ -3,11 +3,9 @@ import { createImageListSource } from "@ehpeek/reader/kit/helpers";
 import { mountUserscriptReadingView } from "@peeks/shared";
 import { getLocalComicHistory, saveLocalComicHistory, syncCloudHistory } from "./history";
 import {
-  DEFAULT_MAX_HISTORY_COMICS,
   loadCopyPeekSettings,
   mountCopyPeekSettings,
   resolveOtherReaderDomain,
-  type CopyPeekSettings,
 } from "./settings";
 import { fetchChapter, parseChapterDocument, type CopyChapter } from "./site/chapter";
 import { isPersonPath, watchCloudBrowseResponses } from "./site/cloudSync";
@@ -44,7 +42,7 @@ function chapterSource(chapter: CopyChapter) {
   });
 }
 
-function injectChapterReader(getSettings: () => CopyPeekSettings): void {
+function injectChapterReader(): void {
   void (async () => {
     let current = await parseChapterDocument(document, window.location.href);
     let pending: { chapter: CopyChapter; direction: "prev" | "next" } | null = null;
@@ -52,16 +50,12 @@ function injectChapterReader(getSettings: () => CopyPeekSettings): void {
     const resumedPage = saved?.chapterUuid === current.chapterUuid && saved.pageNum ? saved.pageNum : 1;
 
     const recordProgress = (chapter: CopyChapter, pageNum: number) => {
-      void saveLocalComicHistory(
-        chapter.comicPath,
-        {
-          chapterUuid: chapter.chapterUuid,
-          chapterTitle: chapter.chapterTitle,
-          pageNum,
-          totalPages: chapter.images.length,
-        },
-        getSettings().maxHistoryComics,
-      );
+      void saveLocalComicHistory(chapter.comicPath, {
+        chapterUuid: chapter.chapterUuid,
+        chapterTitle: chapter.chapterTitle,
+        pageNum,
+        totalPages: chapter.images.length,
+      });
     };
     recordProgress(current, resumedPage);
 
@@ -206,12 +200,11 @@ function whenDomReady(run: () => void): void {
 
 let activeComicPath: string | null = null;
 let refreshActiveComic: (() => void) | null = null;
-let maxHistoryLimit = DEFAULT_MAX_HISTORY_COMICS;
 
 // Install passive XHR/fetch sniffing at document-start before /web/person/* or /h5/* fires initial requests.
 if (isPersonPath(window.location.pathname) || isH5Path(window.location.pathname)) {
   watchCloudBrowseResponses((items) => {
-    void syncCloudHistory(items, maxHistoryLimit).then((updated) => {
+    void syncCloudHistory(items).then((updated) => {
       if (activeComicPath && updated.includes(activeComicPath)) {
         refreshActiveComic?.();
       }
@@ -222,18 +215,16 @@ if (isPersonPath(window.location.pathname) || isH5Path(window.location.pathname)
 whenDomReady(() => {
   void (async () => {
     let settings = await loadCopyPeekSettings();
-    maxHistoryLimit = settings.maxHistoryComics;
     let readerMounted = false;
 
     const startReader = () => {
       if (readerMounted) return;
       readerMounted = true;
-      injectChapterReader(() => settings);
+      injectChapterReader();
     };
 
     mountCopyPeekSettings(settings, (next, prev) => {
       settings = next;
-      maxHistoryLimit = next.maxHistoryComics;
       if (parseChapterUrl(window.location.href) && next.readerEnabled && !prev.readerEnabled) {
         startReader();
       }
