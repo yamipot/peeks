@@ -30,15 +30,25 @@ declare const GM: {
   setValue: (key: string, value: unknown) => Promise<void>;
   deleteValue: (key: string) => Promise<void>;
   listValues: () => Promise<string[]>;
-  registerMenuCommand: (name: string, fn: () => void) => Promise<void> | void;
-  download: (details: GmDownloadDetails) => Promise<void> | void;
+  registerMenuCommand?: (name: string, fn: () => void) => Promise<void> | void;
+  download?: (details: GmDownloadDetails) => Promise<void> | void;
 };
+
+declare const GM_download:
+  | ((details: GmDownloadDetails) => Promise<void> | void)
+  | undefined;
 
 export type GmSettingsBinding = Pick<ReadingViewOptions, "settings" | "onSettingsChange">;
 
 export async function readGmJson<T>(key: string, fallback: T): Promise<T> {
-  const raw = await GM.getValue<string | null>(key, null);
-  return raw ? (JSON.parse(raw) as T) : fallback;
+  const raw = await GM.getValue<unknown>(key, null);
+  if (raw === null || raw === undefined || raw === "") return fallback;
+  if (typeof raw !== "string") return raw as T;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
 }
 
 export function writeGmJson(key: string, value: unknown): Promise<void> {
@@ -70,8 +80,15 @@ export function createGmCustomization(
         console.error("[peeks] Download failed", error);
         onDownloadError?.(error);
       };
-      void Promise.resolve(GM.download({ url, name, onerror })).catch(onerror);
-      return true;
+      if (typeof GM.download === "function") {
+        void Promise.resolve(GM.download({ url, name, onerror })).catch(onerror);
+        return true;
+      }
+      if (typeof GM_download === "function") {
+        void Promise.resolve(GM_download({ url, name, onerror })).catch(onerror);
+        return true;
+      }
+      return false;
     },
   };
 }

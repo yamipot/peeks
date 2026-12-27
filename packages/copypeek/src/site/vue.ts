@@ -1,7 +1,7 @@
-declare const unsafeWindow: Window & typeof globalThis;
+declare const unsafeWindow: (Window & typeof globalThis) | undefined;
 
 export function getPageWindow(): Window & typeof globalThis {
-  return unsafeWindow;
+  return typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
 }
 
 export function getVueInstance<T extends object>(el: Element | null): T | null {

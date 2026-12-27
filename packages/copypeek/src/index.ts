@@ -322,5 +322,7 @@ whenDomReady(() => {
       activeComicPath = comic.comicPath;
       refreshActiveComic = handle.refresh;
     }
-  })();
+  })().catch((error) => {
+    console.error("[copypeek] Failed to initialize", error);
+  });
 });
