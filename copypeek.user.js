@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         CopyPeek
-// @version      261227.1835
+// @version      261227.1839
 // @description  CopyManga reader powered by EhPeek/reader
 // @description:zh-CN  基于 EhPeek reader 的拷贝漫画阅读器
 // @license      MIT
