@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -13,8 +14,9 @@ const gm4Polyfill = readFileSync(require.resolve("gm4-polyfill"), "utf8");
 export async function buildUserscript(config) {
   const debugBuild = process.env.PEEKS_DEBUG === "true";
   const releaseBuild = process.env.PEEKS_RELEASE_BUILD === "true";
-  const version = releaseBuild ? config.version : `${config.version}-dev.${devTimeStamp()}`;
-  const installUrl = config.installUrl || pathToFileURL(config.outfile).href;
+  const baseVersion = commitTimeVersion(config.version);
+  const version = releaseBuild ? baseVersion : `${baseVersion}-dev.${devTimeStamp()}`;
+  const installUrl = userscriptInstallUrl(config, releaseBuild);
   const grants = [
     "GM.getValue",
     "GM.setValue",
@@ -67,8 +69,31 @@ export async function buildUserscript(config) {
   console.log(`[${config.name.toLowerCase()}] built ${path.relative(workspaceDir, config.outfile)}`);
 }
 
+function commitTimeVersion(fallback) {
+  try {
+    return (
+      execFileSync("git", ["log", "-1", "--format=%cd", "--date=format-local:%y%m%d.%H%M"], {
+        cwd: workspaceDir,
+        encoding: "utf-8",
+        env: { ...process.env, TZ: "Etc/GMT+4" },
+      }).trim() || fallback
+    );
+  } catch {
+    return fallback;
+  }
+}
+
+function userscriptInstallUrl(config, releaseBuild) {
+  if (config.installUrl) return config.installUrl;
+  if (releaseBuild && process.env.PEEKS_REPOSITORY) {
+    return `https://github.com/${process.env.PEEKS_REPOSITORY}/raw/build-master/${path.basename(config.outfile)}`;
+  }
+  return pathToFileURL(config.outfile).href;
+}
+
 function devTimeStamp() {
   const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Etc/GMT+4",
     year: "2-digit",
     month: "2-digit",
     day: "2-digit",

@@ -1,0 +1,118 @@
+name: Build peeks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-peeks-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build peeks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout peeks
+        uses: actions/checkout@v4
+        with:
+          path: peeks
+
+      - name: Checkout ehpeek
+        uses: actions/checkout@v4
+        with:
+          repository: yamipot/ehpeek
+          ref: master
+          path: ehpeek
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "11"
+
+      - name: Build @ehpeek/reader
+        working-directory: ehpeek
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @ehpeek/reader build
+
+      - name: Install peeks dependencies
+        working-directory: peeks
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        working-directory: peeks
+        run: pnpm check
+
+      - name: Build
+        working-directory: peeks
+        env:
+          PEEKS_RELEASE_BUILD: "true"
+          PEEKS_REPOSITORY: ${{ github.repository }}
+        run: pnpm build
+
+      - name: Publish build-master branch
+        id: publish
+        if: >-
+          github.event_name != 'pull_request' &&
+          github.ref_name == 'master'
+        working-directory: peeks
+        run: |
+          publish_branch="build-master"
+          worktree="$(mktemp -d)"
+          artifacts="$(mktemp -d)"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          cp dist/*.user.js "$artifacts"/
+
+          if git ls-remote --exit-code --heads origin "$publish_branch" >/dev/null 2>&1; then
+            git fetch origin "$publish_branch"
+            git worktree add -B "$publish_branch" "$worktree" "origin/$publish_branch"
+          else
+            git worktree add --detach "$worktree"
+            cd "$worktree"
+            git checkout --orphan "$publish_branch"
+            git rm -rf . >/dev/null 2>&1 || true
+            cd -
+          fi
+
+          cd "$worktree"
+          rm -f ./*.user.js
+          cp "$artifacts"/*.user.js .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No build output changes."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "build peeks from ${GITHUB_SHA}"
+          git push origin "HEAD:${publish_branch}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Purge jsDelivr cache
+        if: steps.publish.outputs.changed == 'true'
+        working-directory: peeks
+        continue-on-error: true
+        run: |
+          for file in dist/*.user.js; do
+            name="$(basename "$file")"
+            curl \
+              --fail-with-body \
+              --retry 3 \
+              --retry-all-errors \
+              --show-error \
+              --silent \
+              "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@build-master/${name}"
+          done
