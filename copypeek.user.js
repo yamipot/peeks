@@ -1,6 +1,7 @@
 // ==UserScript==
 // @name         CopyPeek
-// @version      261227.1839
+// @namespace    https://github.com/yamipot/peeks
+// @version      261227.1906
 // @description  CopyManga reader powered by EhPeek/reader
 // @description:zh-CN  基于 EhPeek reader 的拷贝漫画阅读器
 // @license      MIT
@@ -56,6 +57,14 @@
 // @match        *://*.copymanga.org/web/person/*
 // @match        *://*.copymanga.org/h5
 // @match        *://*.copymanga.org/h5/*
+// @match        *://copymanga.com/comic/*
+// @match        *://copymanga.com/web/person/*
+// @match        *://copymanga.com/h5
+// @match        *://copymanga.com/h5/*
+// @match        *://*.copymanga.com/comic/*
+// @match        *://*.copymanga.com/web/person/*
+// @match        *://*.copymanga.com/h5
+// @match        *://*.copymanga.com/h5/*
 // @grant        GM.getValue
 // @grant        GM.setValue
 // @grant        GM.deleteValue
