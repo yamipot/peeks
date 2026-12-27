@@ -1,14 +1,16 @@
 import type { ChapterInfo } from "@ehpeek/reader/interfaces";
 import { createImageListSource } from "@ehpeek/reader/kit/helpers";
 import { mountUserscriptReadingView } from "@peeks/shared";
-import { getLocalComicHistory, saveLocalComicHistory } from "./history";
+import { getLocalComicHistory, saveLocalComicHistory, syncCloudHistory } from "./history";
 import {
+  DEFAULT_MAX_HISTORY_COMICS,
   loadCopyPeekSettings,
   mountCopyPeekSettings,
   resolveOtherReaderDomain,
   type CopyPeekSettings,
 } from "./settings";
 import { fetchChapter, parseChapterDocument, type CopyChapter } from "./site/chapter";
+import { isPersonPath, watchCloudBrowseResponses } from "./site/cloudSync";
 import { mountComicPage } from "./site/comicPage";
 import {
   buildPcChapterUrl,
@@ -67,6 +69,7 @@ function injectChapterReader(getSettings: () => CopyPeekSettings): void {
       source: chapterSource(current),
       preview: false,
       autoOpen: true,
+      tapEndToExit: false,
       initialProgress: resumedPage,
       onProgress: (page) => {
         if (page.pageNum) recordProgress(current, page.pageNum);
@@ -103,25 +106,29 @@ function injectChapterReader(getSettings: () => CopyPeekSettings): void {
 function injectComicPage(
   comic: ParsedComicUrl,
   onH5OpenChapter?: (chapterUuid: string) => boolean,
-): () => void {
+): { refresh: () => void; dispose: () => void } {
   const page = mountComicPage(comic, { onH5OpenChapter });
   const refresh = () => {
     void getLocalComicHistory(comic.comicPath).then((progress) => page.setProgress(progress));
   };
+  const refreshOnReturn = () => window.setTimeout(refresh, 200);
   const onVisibility = () => {
-    if (document.visibilityState === "visible") refresh();
+    if (document.visibilityState === "visible") refreshOnReturn();
   };
 
   refresh();
   document.addEventListener("visibilitychange", onVisibility);
-  window.addEventListener("focus", refresh);
-  window.addEventListener("pageshow", refresh);
+  window.addEventListener("focus", refreshOnReturn);
+  window.addEventListener("pageshow", refreshOnReturn);
 
-  return () => {
-    document.removeEventListener("visibilitychange", onVisibility);
-    window.removeEventListener("focus", refresh);
-    window.removeEventListener("pageshow", refresh);
-    page.dispose();
+  return {
+    refresh,
+    dispose: () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", refreshOnReturn);
+      window.removeEventListener("pageshow", refreshOnReturn);
+      page.dispose();
+    },
   };
 }
 
@@ -189,66 +196,106 @@ function mountH5ChapterTip(): () => void {
   return () => host.remove();
 }
 
-void (async () => {
-  let settings = await loadCopyPeekSettings();
-  let readerMounted = false;
+function whenDomReady(run: () => void): void {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", run, { once: true });
+  } else {
+    run();
+  }
+}
 
-  const startReader = () => {
-    if (readerMounted) return;
-    readerMounted = true;
-    injectChapterReader(() => settings);
-  };
+let activeComicPath: string | null = null;
+let refreshActiveComic: (() => void) | null = null;
+let maxHistoryLimit = DEFAULT_MAX_HISTORY_COMICS;
 
-  mountCopyPeekSettings(settings, (next, prev) => {
-    settings = next;
-    if (parseChapterUrl(window.location.href) && next.readerEnabled && !prev.readerEnabled) {
-      startReader();
-    }
-  });
-
-  if (isH5Path(window.location.pathname)) {
-    let activeKey: string | null = null;
-    let disposeActive: (() => void) | null = null;
-
-    const openChapterInOtherDomain = (comicPath: string, chapterUuid: string): boolean => {
-      if (!settings.h5OpenInOtherDomain) return false;
-      const targetDomain = resolveOtherReaderDomain(settings.readerDomains, window.location.host);
-      if (!targetDomain) return false;
-      window.open(buildPcChapterUrl(targetDomain, comicPath, chapterUuid), "_blank", "noopener");
-      return true;
-    };
-
-    const syncH5 = () => {
-      if (isH5ChapterPath(window.location.pathname)) {
-        if (activeKey === "h5-chapter") return;
-        disposeActive?.();
-        activeKey = "h5-chapter";
-        disposeActive = mountH5ChapterTip();
-        return;
+// Install passive XHR/fetch sniffing at document-start before /web/person/* or /h5/* fires initial requests.
+if (isPersonPath(window.location.pathname) || isH5Path(window.location.pathname)) {
+  watchCloudBrowseResponses((items) => {
+    void syncCloudHistory(items, maxHistoryLimit).then((updated) => {
+      if (activeComicPath && updated.includes(activeComicPath)) {
+        refreshActiveComic?.();
       }
+    });
+  });
+}
 
-      const comic = parseComicUrl(window.location.href);
-      const nextKey = comic ? `h5-comic:${comic.comicPath}` : null;
-      if (nextKey === activeKey) return;
-      disposeActive?.();
-      activeKey = nextKey;
-      disposeActive = comic
-        ? injectComicPage(comic, (chapterUuid) => openChapterInOtherDomain(comic.comicPath, chapterUuid))
-        : null;
+whenDomReady(() => {
+  void (async () => {
+    let settings = await loadCopyPeekSettings();
+    maxHistoryLimit = settings.maxHistoryComics;
+    let readerMounted = false;
+
+    const startReader = () => {
+      if (readerMounted) return;
+      readerMounted = true;
+      injectChapterReader(() => settings);
     };
 
-    syncH5();
-    watchRouteChanges(syncH5);
-    return;
-  }
+    mountCopyPeekSettings(settings, (next, prev) => {
+      settings = next;
+      maxHistoryLimit = next.maxHistoryComics;
+      if (parseChapterUrl(window.location.href) && next.readerEnabled && !prev.readerEnabled) {
+        startReader();
+      }
+    });
 
-  if (parseChapterUrl(window.location.href)) {
-    if (settings.readerEnabled) startReader();
-    return;
-  }
+    if (isH5Path(window.location.pathname)) {
+      let activeKey: string | null = null;
+      let disposeActive: (() => void) | null = null;
 
-  const comic = parseComicUrl(window.location.href);
-  if (comic) {
-    injectComicPage(comic);
-  }
-})();
+      const openChapterInOtherDomain = (comicPath: string, chapterUuid: string): boolean => {
+        if (!settings.h5OpenInOtherDomain) return false;
+        const targetDomain = resolveOtherReaderDomain(settings.readerDomains, window.location.host);
+        if (!targetDomain) return false;
+        window.open(buildPcChapterUrl(targetDomain, comicPath, chapterUuid), "_blank", "noopener");
+        return true;
+      };
+
+      const syncH5 = () => {
+        if (isH5ChapterPath(window.location.pathname)) {
+          if (activeKey === "h5-chapter") return;
+          disposeActive?.();
+          activeComicPath = null;
+          refreshActiveComic = null;
+          activeKey = "h5-chapter";
+          disposeActive = mountH5ChapterTip();
+          return;
+        }
+
+        const comic = parseComicUrl(window.location.href);
+        const nextKey = comic ? `h5-comic:${comic.comicPath}` : null;
+        if (nextKey === activeKey) return;
+        disposeActive?.();
+        activeKey = nextKey;
+        if (comic) {
+          const handle = injectComicPage(comic, (chapterUuid) =>
+            openChapterInOtherDomain(comic.comicPath, chapterUuid),
+          );
+          activeComicPath = comic.comicPath;
+          refreshActiveComic = handle.refresh;
+          disposeActive = handle.dispose;
+        } else {
+          activeComicPath = null;
+          refreshActiveComic = null;
+          disposeActive = null;
+        }
+      };
+
+      syncH5();
+      watchRouteChanges(syncH5);
+      return;
+    }
+
+    if (parseChapterUrl(window.location.href)) {
+      if (settings.readerEnabled) startReader();
+      return;
+    }
+
+    const comic = parseComicUrl(window.location.href);
+    if (comic) {
+      const handle = injectComicPage(comic);
+      activeComicPath = comic.comicPath;
+      refreshActiveComic = handle.refresh;
+    }
+  })();
+});

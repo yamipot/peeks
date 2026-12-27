@@ -9,22 +9,17 @@ export function getVueInstance<T extends object>(el: Element | null): T | null {
 }
 
 export function watchRouteChanges(onRoute: () => void): void {
-  const fire = () => window.setTimeout(onRoute, 0);
-  window.addEventListener("popstate", fire);
-  window.addEventListener("hashchange", fire);
-
-  const historyObj = getPageWindow().history;
-  const origPush = historyObj.pushState.bind(historyObj);
-  const origReplace = historyObj.replaceState.bind(historyObj);
-
-  historyObj.pushState = (...args) => {
-    const result = origPush(...args);
-    fire();
-    return result;
+  let lastHref = window.location.href;
+  const check = () => {
+    if (window.location.href === lastHref) return;
+    lastHref = window.location.href;
+    onRoute();
   };
-  historyObj.replaceState = (...args) => {
-    const result = origReplace(...args);
-    fire();
-    return result;
-  };
+
+  window.addEventListener("popstate", check);
+  window.addEventListener("hashchange", check);
+  new MutationObserver(check).observe(document.getElementById("app") ?? document.body, {
+    childList: true,
+    subtree: true,
+  });
 }

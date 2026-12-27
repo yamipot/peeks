@@ -22,7 +22,7 @@ const COPYMANGA_HOSTS = [
   "*.copymanga.org",
 ];
 
-const COPYMANGA_PATHS = ["/comic/*", "/h5", "/h5/*"];
+const COPYMANGA_PATHS = ["/comic/*", "/web/person/*", "/h5", "/h5/*"];
 
 const matches = COPYMANGA_HOSTS.flatMap((host) =>
   COPYMANGA_PATHS.map((routePath) => `*://${host}${routePath}`),
@@ -36,6 +36,7 @@ await buildUserscript({
   entry: path.join(packageDir, "src/index.ts"),
   outfile: path.resolve(packageDir, "../../dist/copypeek.user.js"),
   installUrl: process.env.COPYPEEK_INSTALL_URL?.trim(),
+  runAt: "document-start",
   extraGrants: ["unsafeWindow"],
   matches,
 });

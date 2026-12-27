@@ -72,6 +72,7 @@ function mountPcComicPage(): ComicPageHandle {
     targetLink.click();
   });
 
+  const observer = new MutationObserver(() => renderProgress());
   const renderProgress = () => {
     if (!activeProgress) return;
     const { chapterUuid } = activeProgress;
@@ -80,19 +81,16 @@ function mountPcComicPage(): ComicPageHandle {
       updateReadButton(readBtn, activeProgress, matchedLink);
     }
     revealChapterInActivePanes(chapterUuid, pagedByPane);
+    observer.takeRecords();
   };
 
   // Chapter lists render asynchronously via CopyManga scripts.
-  const observer = new MutationObserver(renderProgress);
-  const observeOptions: MutationObserverInit = {
+  observer.observe(document.querySelector(".table-default") ?? document.body, {
     childList: true,
     subtree: true,
     attributes: true,
     attributeFilter: ["class"],
-  };
-  for (const container of document.querySelectorAll(".tab-content")) {
-    observer.observe(container, observeOptions);
-  }
+  });
 
   return {
     setProgress: (progress) => {
@@ -126,9 +124,13 @@ function updateReadButton(
   progress: ComicPageProgress,
   matchedLink: HTMLAnchorElement,
 ): void {
-  readBtn.setAttribute(CONTINUE_ATTR, "true");
+  if (readBtn.getAttribute(CONTINUE_ATTR) !== "true") {
+    readBtn.setAttribute(CONTINUE_ATTR, "true");
+  }
   const matchedHref = matchedLink.getAttribute("href");
-  if (matchedHref) readBtn.setAttribute("href", matchedHref);
+  if (matchedHref && readBtn.getAttribute("href") !== matchedHref) {
+    readBtn.setAttribute("href", matchedHref);
+  }
 
   const pageSuffix = progress.pageNum
     ? progress.totalPages
@@ -136,8 +138,9 @@ function updateReadButton(
       : ` (P.${progress.pageNum})`
     : "";
   const chapterLabel = progress.chapterTitle || matchedLink.textContent?.trim() || "";
-  readBtn.textContent = "繼續閱讀";
-  readBtn.title = chapterLabel ? `${chapterLabel}${pageSuffix}` : "";
+  const nextTitle = chapterLabel ? `${chapterLabel}${pageSuffix}` : "";
+  if (readBtn.textContent !== "繼續閱讀") readBtn.textContent = "繼續閱讀";
+  if (readBtn.title !== nextTitle) readBtn.title = nextTitle;
 }
 
 function highlightCurrentChapter(chapterUuid: string): HTMLAnchorElement | null {
@@ -231,6 +234,7 @@ type H5ComicVue = {
 function mountH5ComicPage(comicPath: string, options: ComicPageOptions): ComicPageHandle {
   let activeProgress: ComicPageProgress | null = null;
 
+  const observer = new MutationObserver(() => renderProgress());
   const renderProgress = () => {
     if (!activeProgress) return;
     const detailsVm = getDetailsVue();
@@ -243,7 +247,12 @@ function mountH5ComicPage(comicPath: string, options: ComicPageOptions): ComicPa
       if (listVm) targets.push(listVm);
     }
     for (const vm of targets) {
-      if (!vm.lastBrowse || vm.lastBrowse.chapter_uuid === activeProgress.chapterUuid) continue;
+      if (
+        !vm.lastBrowse ||
+        (vm.lastBrowse.hasLastRead && vm.lastBrowse.chapter_uuid === activeProgress.chapterUuid)
+      ) {
+        continue;
+      }
       vm.lastBrowse = {
         hasLastRead: true,
         path_word: comicPath,
@@ -252,6 +261,7 @@ function mountH5ComicPage(comicPath: string, options: ComicPageOptions): ComicPa
         chapter_name: activeProgress.chapterTitle || vm.lastBrowse.chapter_name || "",
       };
     }
+    observer.takeRecords();
   };
 
   const onClick = (event: MouseEvent) => {
@@ -272,7 +282,7 @@ function mountH5ComicPage(comicPath: string, options: ComicPageOptions): ComicPa
       ".detailsTextContentItem button.publicBackgroundColor",
     );
     if (readButton && !readButton.disabled) {
-      const uuid = resolveDetailReadButtonUuid(comicPath, activeProgress);
+      const uuid = resolveDetailReadButtonUuid(readButton, activeProgress);
       if (uuid && options.onH5OpenChapter(uuid)) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -281,10 +291,12 @@ function mountH5ComicPage(comicPath: string, options: ComicPageOptions): ComicPa
   };
   document.addEventListener("click", onClick, true);
 
-  const observer = new MutationObserver(renderProgress);
   observer.observe(document.getElementById("app") ?? document.body, {
     childList: true,
     subtree: true,
+    attributes: true,
+    attributeFilter: ["class"],
+    characterData: true,
   });
 
   return {
@@ -317,11 +329,10 @@ function resolveClickedChapterUuid(chapterItem: Element): string | null {
 }
 
 function resolveDetailReadButtonUuid(
-  comicPath: string,
+  readButton: Element,
   progress: ComicPageProgress | null,
 ): string | null {
   if (progress?.chapterUuid) return progress.chapterUuid;
-  const vm = getDetailsVue();
-  if (vm?.paramsPathWord !== comicPath) return null;
-  return vm.lastBrowse?.chapter_uuid || vm.list?.list?.[0]?.uuid || null;
+  const vm = getVueInstance<H5ComicVue>(readButton.closest("main.details")) ?? getDetailsVue();
+  return vm?.lastBrowse?.chapter_uuid || vm?.list?.list?.[0]?.uuid || null;
 }

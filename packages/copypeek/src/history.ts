@@ -1,5 +1,6 @@
 import { deleteGmValue, listGmKeys, readGmJson, writeGmJson } from "@peeks/shared";
 import { DEFAULT_MAX_HISTORY_COMICS } from "./settings";
+import type { CloudBrowseItem } from "./site/cloudSync";
 
 const HISTORY_KEY_PREFIX = "copypeek:history:";
 
@@ -37,6 +38,42 @@ export async function saveLocalComicHistory(
   if (isNewComic) {
     await pruneExcessHistory(maxComics);
   }
+}
+
+/**
+ * Merges cloud chapter records: matching chapters keep local page progress,
+ * mismatched chapters take the cloud chapter and clear stale page numbers.
+ * Returns comicPaths whose local record changed.
+ */
+export async function syncCloudHistory(
+  items: readonly CloudBrowseItem[],
+  maxComics: number = DEFAULT_MAX_HISTORY_COMICS,
+): Promise<string[]> {
+  const updated: string[] = [];
+  for (const item of items) {
+    const local = await getLocalComicHistory(item.comicPath);
+    if (!local || local.chapterUuid !== item.chapterUuid) {
+      await saveLocalComicHistory(
+        item.comicPath,
+        {
+          chapterUuid: item.chapterUuid,
+          chapterTitle: item.chapterTitle,
+          pageNum: null,
+          totalPages: null,
+        },
+        maxComics,
+      );
+      updated.push(item.comicPath);
+    } else if (item.chapterTitle && !local.chapterTitle) {
+      await saveLocalComicHistory(
+        item.comicPath,
+        { ...local, chapterTitle: item.chapterTitle },
+        maxComics,
+      );
+      updated.push(item.comicPath);
+    }
+  }
+  return updated;
 }
 
 async function pruneExcessHistory(maxComics: number): Promise<void> {
