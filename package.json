@@ -1,0 +1,22 @@
+{
+  "name": "peeks-workspace",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r build",
+    "check": "pnpm -r check",
+    "lint": "eslint . --max-warnings=0",
+    "build:copypeek": "pnpm --filter copypeek build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "esbuild": "^0.28.1",
+    "esbuild-plugin-solid": "^0.6.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-solid": "^0.14.5",
+    "globals": "^17.7.0",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.64.0"
+  }
+}

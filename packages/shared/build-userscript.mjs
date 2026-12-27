@@ -1,0 +1,97 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { solidPlugin } from "esbuild-plugin-solid";
+
+const sharedDir = path.dirname(fileURLToPath(import.meta.url));
+const workspaceDir = path.resolve(sharedDir, "../..");
+const require = createRequire(import.meta.url);
+const gm4Polyfill = readFileSync(require.resolve("gm4-polyfill"), "utf8");
+
+export async function buildUserscript(config) {
+  const debugBuild = process.env.PEEKS_DEBUG === "true";
+  const releaseBuild = process.env.PEEKS_RELEASE_BUILD === "true";
+  const version = releaseBuild ? config.version : `${config.version}-dev.${devTimeStamp()}`;
+  const installUrl = config.installUrl || pathToFileURL(config.outfile).href;
+  const grants = [
+    "GM.getValue",
+    "GM.setValue",
+    "GM.registerMenuCommand",
+    "GM.download",
+    "GM_getValue",
+    "GM_setValue",
+    "GM_registerMenuCommand",
+    "GM_download",
+    ...(config.extraGrants ?? []),
+  ];
+
+  const metadata = [
+    "// ==UserScript==",
+    `// @name         ${config.name}`,
+    `// @version      ${version}`,
+    `// @description  ${config.description}`,
+    ...(config.descriptionZh ? [`// @description:zh-CN  ${config.descriptionZh}`] : []),
+    "// @license      MIT",
+    ...config.matches.map((pattern) => `// @match        ${pattern}`),
+    ...grants.map((grant) => `// @grant        ${grant}`),
+    `// @run-at       ${config.runAt ?? "document-end"}`,
+    "// @noframes",
+    `// @updateURL    ${installUrl}`,
+    `// @downloadURL  ${installUrl}`,
+    "// ==/UserScript==",
+    "",
+  ].join("\n");
+
+  mkdirSync(path.dirname(config.outfile), { recursive: true });
+
+  await build({
+    entryPoints: [config.entry],
+    bundle: true,
+    format: "iife",
+    target: "es2020",
+    charset: "utf8",
+    loader: { ".css": "text" },
+    plugins: [dedupeSolidPlugin(), solidPlugin()],
+    minifySyntax: !debugBuild,
+    sourcemap: releaseBuild ? false : "linked",
+    banner: { js: `${metadata}\n${gm4Polyfill}` },
+    outfile: config.outfile,
+  });
+
+  console.log(`[${config.name.toLowerCase()}] built ${path.relative(workspaceDir, config.outfile)}`);
+}
+
+function devTimeStamp() {
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    year: "2-digit",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const parts = Object.fromEntries(
+    formatter.formatToParts(new Date()).map((part) => [part.type, part.value]),
+  );
+  return `${parts.year}${parts.month}${parts.day}.${parts.hour}${parts.minute}`;
+}
+
+/** Ensures linked @ehpeek/reader resolves to peeks' single SolidJS runtime. */
+function dedupeSolidPlugin() {
+  return {
+    name: "peeks-dedupe-solid",
+    setup(buildApi) {
+      buildApi.onResolve({ filter: /^solid-js(\/.*)?$/ }, (args) => {
+        if (args.resolveDir.startsWith(workspaceDir)) {
+          return undefined;
+        }
+        return buildApi.resolve(args.path, {
+          kind: args.kind,
+          resolveDir: sharedDir,
+        });
+      });
+    },
+  };
+}
