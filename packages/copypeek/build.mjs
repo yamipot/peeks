@@ -20,6 +20,8 @@ const COPYMANGA_HOSTS = [
   "*.copymanga.tv",
   "*.copymanga.site",
   "*.copymanga.org",
+  "copymanga.com",
+  "*.copymanga.com",
 ];
 
 const COPYMANGA_PATHS = ["/comic/*", "/web/person/*", "/h5", "/h5/*"];

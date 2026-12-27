@@ -36,6 +36,7 @@ export async function buildUserscript(config) {
   const metadata = [
     "// ==UserScript==",
     `// @name         ${config.name}`,
+    `// @namespace    https://github.com/yamipot/peeks`,
     `// @version      ${version}`,
     `// @description  ${config.description}`,
     ...(config.descriptionZh ? [`// @description:zh-CN  ${config.descriptionZh}`] : []),
