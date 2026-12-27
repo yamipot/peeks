@@ -27,6 +27,10 @@ export function isH5ChapterPath(pathname: string): boolean {
   return H5_CHAPTER_PATH_RE.test(pathname);
 }
 
+export function getBrowseHistoryPath(pathname: string): string {
+  return isH5Path(pathname) ? "/h5/personal/personalRecord" : "/web/person/liulan";
+}
+
 export function parseComicUrl(rawUrl: string): ParsedComicUrl | null {
   const parsed = new URL(rawUrl, window.location.href);
   const pc = parsed.pathname.match(COMIC_PATH_RE);

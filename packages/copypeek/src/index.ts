@@ -51,6 +51,7 @@ function injectChapterReader(): void {
 
     const recordProgress = (chapter: CopyChapter, pageNum: number) => {
       void saveLocalComicHistory(chapter.comicPath, {
+        comicTitle: chapter.comicTitle,
         chapterUuid: chapter.chapterUuid,
         chapterTitle: chapter.chapterTitle,
         pageNum,
@@ -223,12 +224,16 @@ whenDomReady(() => {
       injectChapterReader();
     };
 
-    mountCopyPeekSettings(settings, (next, prev) => {
-      settings = next;
-      if (parseChapterUrl(window.location.href) && next.readerEnabled && !prev.readerEnabled) {
-        startReader();
-      }
-    });
+    mountCopyPeekSettings(
+      settings,
+      (next, prev) => {
+        settings = next;
+        if (parseChapterUrl(window.location.href) && next.readerEnabled && !prev.readerEnabled) {
+          startReader();
+        }
+      },
+      () => refreshActiveComic?.(),
+    );
 
     if (isH5Path(window.location.pathname)) {
       let activeKey: string | null = null;

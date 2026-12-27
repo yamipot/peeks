@@ -1,4 +1,10 @@
 import { mountSettingsMenu, readGmJson, writeGmJson } from "@peeks/shared";
+import {
+  clearLocalComicHistory,
+  countLocalComicHistory,
+  exportLocalComicHistory,
+} from "./history";
+import { getBrowseHistoryPath } from "./site/protocol";
 
 const SETTINGS_STORAGE_KEY = "copypeek:site-settings";
 
@@ -33,6 +39,7 @@ export function saveCopyPeekSettings(settings: CopyPeekSettings): Promise<void> 
 export function mountCopyPeekSettings(
   initial: CopyPeekSettings,
   onChange: (next: CopyPeekSettings, prev: CopyPeekSettings) => void,
+  onHistoryCleared?: () => void,
 ): void {
   mountSettingsMenu({
     id: "copypeek",
@@ -48,11 +55,60 @@ export function mountCopyPeekSettings(
         placeholder: DEFAULT_READER_DOMAINS_TEXT,
       },
     ],
+    sections: [
+      {
+        title: "本地历史",
+        getSubtitle: async () => `${await countLocalComicHistory()} 条`,
+        actions: [
+          {
+            label: "手动同步（打开后翻页）",
+            fullWidth: true,
+            onClick: () => {
+              window.open(getBrowseHistoryPath(window.location.pathname), "_blank", "noopener");
+            },
+          },
+          {
+            label: "导出",
+            onClick: async () => {
+              const data = await exportLocalComicHistory();
+              const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+              downloadJsonFile(`copypeek-history-${stamp}.json`, data);
+            },
+          },
+          {
+            label: "清空",
+            danger: true,
+            onClick: async ({ refresh }) => {
+              const count = await countLocalComicHistory();
+              if (count === 0) return;
+              if (!window.confirm(`确定清空全部 ${count} 条本地历史记录吗？`)) return;
+              await clearLocalComicHistory();
+              await refresh();
+              onHistoryCleared?.();
+            },
+          },
+        ],
+      },
+    ],
     onChange: (next, prev) => {
       void saveCopyPeekSettings(next);
       onChange(next, prev);
     },
   });
+}
+
+function downloadJsonFile(filename: string, data: unknown): void {
+  const blob = new Blob([JSON.stringify(data, null, 2)], {
+    type: "application/json;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function resolveOtherReaderDomain(

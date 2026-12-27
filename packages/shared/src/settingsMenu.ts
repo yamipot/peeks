@@ -159,6 +159,66 @@ const STYLES = `
   border-color: #0071e3;
   box-shadow: 0 0 0 2px rgba(0, 113, 227, 0.18);
 }
+.section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 0, 0, 0.07);
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.section-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d1d1f;
+}
+.section-sub {
+  font-size: 12px;
+  color: #6e6e73;
+  font-variant-numeric: tabular-nums;
+}
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.action-btn[data-full="true"] {
+  grid-column: 1 / -1;
+}
+.action-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: rgba(255, 255, 255, 0.9);
+  color: #1d1d1f;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+.action-btn:hover:not(:disabled) {
+  background: #f5f5f7;
+}
+.action-btn:active:not(:disabled) {
+  background: #ebebef;
+}
+.action-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.action-btn[data-danger="true"] {
+  color: #d70015;
+  border-color: rgba(215, 0, 21, 0.24);
+}
+.action-btn[data-danger="true"]:hover:not(:disabled) {
+  background: rgba(215, 0, 21, 0.06);
+}
 `;
 
 export type SettingsValue = boolean | string | number;
@@ -181,12 +241,26 @@ export type SettingsMenuItem<T extends Record<string, SettingsValue>> = {
         : never;
 }[keyof T & string];
 
+export type SettingsMenuAction = {
+  label: string;
+  danger?: boolean;
+  fullWidth?: boolean;
+  onClick: (ctx: { refresh: () => Promise<void> }) => void | Promise<void>;
+};
+
+export type SettingsMenuSection = {
+  title: string;
+  getSubtitle?: () => string | Promise<string>;
+  actions: ReadonlyArray<SettingsMenuAction>;
+};
+
 export type SettingsMenuOptions<T extends Record<string, SettingsValue>> = {
   id: string;
   title: string;
   menuLabel?: string;
   initial: T;
   items: ReadonlyArray<SettingsMenuItem<T>>;
+  sections?: ReadonlyArray<SettingsMenuSection>;
   onChange: (next: T, prev: T) => void;
 };
 
@@ -302,6 +376,52 @@ export function mountSettingsMenu<T extends Record<string, SettingsValue>>(
 
   panel.append(heading, list);
 
+  const sectionRefreshers: Array<() => Promise<void>> = [];
+  for (const section of options.sections ?? []) {
+    const block = document.createElement("div");
+    block.className = "section";
+
+    const head = document.createElement("div");
+    head.className = "section-head";
+
+    const title = document.createElement("span");
+    title.className = "section-title";
+    title.textContent = section.title;
+
+    const sub = document.createElement("span");
+    sub.className = "section-sub";
+
+    head.append(title, sub);
+
+    const refresh = async (): Promise<void> => {
+      if (!section.getSubtitle) return;
+      sub.textContent = await section.getSubtitle();
+    };
+    if (section.getSubtitle) sectionRefreshers.push(refresh);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    for (const action of section.actions) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "action-btn";
+      btn.textContent = action.label;
+      if (action.danger) btn.dataset.danger = "true";
+      if (action.fullWidth) btn.dataset.full = "true";
+      btn.addEventListener("click", () => {
+        btn.disabled = true;
+        void Promise.resolve(action.onClick({ refresh })).finally(() => {
+          btn.disabled = false;
+        });
+      });
+      actions.append(btn);
+    }
+
+    block.append(head, actions);
+    panel.append(block);
+  }
+
   const fab = document.createElement("button");
   fab.type = "button";
   fab.className = "fab";
@@ -316,6 +436,9 @@ export function mountSettingsMenu<T extends Record<string, SettingsValue>>(
     panel.dataset.open = String(open);
     fab.setAttribute("aria-expanded", String(open));
     host.style.zIndex = String(open ? SETTINGS_OPEN_Z_INDEX : SETTINGS_Z_INDEX);
+    if (open) {
+      for (const refresh of sectionRefreshers) void refresh();
+    }
   };
 
   fab.addEventListener("click", (event) => {

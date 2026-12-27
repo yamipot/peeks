@@ -10,8 +10,10 @@ import type {
 import { createOverlayHost, OverlayHostProvider } from "@ehpeek/reader/kit/Widgets";
 export {
   mountSettingsMenu,
+  type SettingsMenuAction,
   type SettingsMenuItem,
   type SettingsMenuOptions,
+  type SettingsMenuSection,
   type SettingsValue,
 } from "./settingsMenu";
 

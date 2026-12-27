@@ -6,6 +6,7 @@ const COMIC_QUERY_API_RE = /\/api\/v3\/comic2\/([^/?#]+)\/query(?:\?|$)/;
 
 export type CloudBrowseItem = {
   comicPath: string;
+  comicTitle: string;
   chapterUuid: string;
   chapterTitle: string;
 };
@@ -94,13 +95,27 @@ function ingest(
   const queryMatch = url.match(COMIC_QUERY_API_RE);
   if (queryMatch) {
     const browse = results.browse as
-      | { path_word?: string; chapter_uuid?: string; chapter_id?: string; chapter_name?: string }
+      | {
+          path_word?: string;
+          comic_name?: string;
+          chapter_uuid?: string;
+          chapter_id?: string;
+          chapter_name?: string;
+        }
       | null
       | undefined;
+    const comic = results.comic as { name?: string } | undefined;
     const comicPath = browse?.path_word || decodeURIComponent(queryMatch[1] ?? "");
     const chapterUuid = browse?.chapter_uuid || browse?.chapter_id || "";
     if (comicPath && chapterUuid) {
-      onItems([{ comicPath, chapterUuid, chapterTitle: browse?.chapter_name?.trim() ?? "" }]);
+      onItems([
+        {
+          comicPath,
+          comicTitle: (comic?.name || browse?.comic_name || "").trim(),
+          chapterUuid,
+          chapterTitle: browse?.chapter_name?.trim() ?? "",
+        },
+      ]);
     }
     return;
   }
@@ -111,8 +126,10 @@ function ingest(
   const isCollect = COLLECT_API_RE.test(url);
   const items: CloudBrowseItem[] = [];
   for (const row of list as Array<Record<string, unknown>>) {
-    const comicPath = (row.comic as { path_word?: string } | undefined)?.path_word;
+    const comic = row.comic as { path_word?: string; name?: string } | undefined;
+    const comicPath = comic?.path_word;
     if (!comicPath) continue;
+    const comicTitle = (comic?.name || "").trim();
 
     if (isCollect) {
       const last = row.last_browse as
@@ -129,6 +146,7 @@ function ingest(
       if (!chapterUuid) continue;
       items.push({
         comicPath,
+        comicTitle,
         chapterUuid,
         chapterTitle: (last?.last_browse_name || last?.chapter_name || "").trim(),
       });
@@ -137,6 +155,7 @@ function ingest(
       if (!chapterUuid) continue;
       items.push({
         comicPath,
+        comicTitle,
         chapterUuid,
         chapterTitle: String(row.last_chapter_name || "").trim(),
       });
