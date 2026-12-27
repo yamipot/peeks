@@ -1,6 +1,6 @@
 import type { ChapterInfo } from "@ehpeek/reader/interfaces";
 import { createImageListSource } from "@ehpeek/reader/kit/helpers";
-import { mountUserscriptReadingView } from "@peeks/shared";
+import { mountUserscriptReadingView, readGmJson, writeGmJson } from "@peeks/shared";
 import { getLocalComicHistory, saveLocalComicHistory, syncCloudHistory } from "./history";
 import {
   loadCopyPeekSettings,
@@ -10,6 +10,7 @@ import {
 import { fetchChapter, parseChapterDocument, type CopyChapter } from "./site/chapter";
 import { isPersonPath, watchCloudBrowseResponses } from "./site/cloudSync";
 import { mountComicPage } from "./site/comicPage";
+import { watchH5Notice } from "./site/h5Notice";
 import {
   buildPcChapterUrl,
   isH5ChapterPath,
@@ -199,6 +200,8 @@ function whenDomReady(run: () => void): void {
   }
 }
 
+const SEEN_H5_NOTICE_KEY = "copypeek:seen-h5-notice";
+
 let activeComicPath: string | null = null;
 let refreshActiveComic: (() => void) | null = null;
 
@@ -217,6 +220,7 @@ whenDomReady(() => {
   void (async () => {
     let settings = await loadCopyPeekSettings();
     let readerMounted = false;
+    let checkH5Notice: (() => void) | null = null;
 
     const startReader = () => {
       if (readerMounted) return;
@@ -228,6 +232,9 @@ whenDomReady(() => {
       settings,
       (next, prev) => {
         settings = next;
+        if (next.hideH5Notice && !prev.hideH5Notice) {
+          checkH5Notice?.();
+        }
         if (parseChapterUrl(window.location.href) && next.readerEnabled && !prev.readerEnabled) {
           startReader();
         }
@@ -236,6 +243,16 @@ whenDomReady(() => {
     );
 
     if (isH5Path(window.location.pathname)) {
+      let seenNotice = await readGmJson<string>(SEEN_H5_NOTICE_KEY, "");
+      const noticeController = watchH5Notice({
+        shouldAutoDismiss: (text) => settings.hideH5Notice && text === seenNotice,
+        onUserDismiss: (text) => {
+          seenNotice = text;
+          void writeGmJson(SEEN_H5_NOTICE_KEY, text);
+        },
+      });
+      checkH5Notice = noticeController.check;
+
       let activeKey: string | null = null;
       let disposeActive: (() => void) | null = null;
 

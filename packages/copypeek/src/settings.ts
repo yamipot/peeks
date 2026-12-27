@@ -18,12 +18,14 @@ export const DEFAULT_READER_DOMAINS_TEXT = DEFAULT_READER_DOMAINS.join(", ");
 export type CopyPeekSettings = {
   readerEnabled: boolean;
   h5OpenInOtherDomain: boolean;
+  hideH5Notice: boolean;
   readerDomains: string;
 };
 
 const DEFAULT_SETTINGS: CopyPeekSettings = {
   readerEnabled: true,
   h5OpenInOtherDomain: true,
+  hideH5Notice: true,
   readerDomains: "",
 };
 
@@ -48,6 +50,7 @@ export function mountCopyPeekSettings(
     items: [
       { key: "readerEnabled", label: "阅读器" },
       { key: "h5OpenInOtherDomain", label: "H5 下用其他域名阅读" },
+      { key: "hideH5Notice", label: "隐藏公告" },
       {
         type: "text",
         key: "readerDomains",
@@ -61,7 +64,7 @@ export function mountCopyPeekSettings(
         getSubtitle: async () => `${await countLocalComicHistory()} 条`,
         actions: [
           {
-            label: "手动同步（打开后翻页）",
+            label: "手动拉取云端（打开后翻页）",
             fullWidth: true,
             onClick: () => {
               window.open(getBrowseHistoryPath(window.location.pathname), "_blank", "noopener");
