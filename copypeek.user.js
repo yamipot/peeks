@@ -1,70 +1,25 @@
 // ==UserScript==
 // @name         CopyPeek
 // @namespace    https://github.com/yamipot/peeks
-// @version      261227.1906
+// @version      261227.1932
 // @description  CopyManga reader powered by EhPeek/reader
 // @description:zh-CN  基于 EhPeek reader 的拷贝漫画阅读器
 // @license      MIT
-// @match        *://mangacopy.com/comic/*
-// @match        *://mangacopy.com/web/person/*
-// @match        *://mangacopy.com/h5
-// @match        *://mangacopy.com/h5/*
-// @match        *://*.mangacopy.com/comic/*
-// @match        *://*.mangacopy.com/web/person/*
-// @match        *://*.mangacopy.com/h5
-// @match        *://*.mangacopy.com/h5/*
-// @match        *://2026copy.com/comic/*
-// @match        *://2026copy.com/web/person/*
-// @match        *://2026copy.com/h5
-// @match        *://2026copy.com/h5/*
-// @match        *://*.2026copy.com/comic/*
-// @match        *://*.2026copy.com/web/person/*
-// @match        *://*.2026copy.com/h5
-// @match        *://*.2026copy.com/h5/*
-// @match        *://2025copy.com/comic/*
-// @match        *://2025copy.com/web/person/*
-// @match        *://2025copy.com/h5
-// @match        *://2025copy.com/h5/*
-// @match        *://*.2025copy.com/comic/*
-// @match        *://*.2025copy.com/web/person/*
-// @match        *://*.2025copy.com/h5
-// @match        *://*.2025copy.com/h5/*
-// @match        *://copy20.com/comic/*
-// @match        *://copy20.com/web/person/*
-// @match        *://copy20.com/h5
-// @match        *://copy20.com/h5/*
-// @match        *://*.copy20.com/comic/*
-// @match        *://*.copy20.com/web/person/*
-// @match        *://*.copy20.com/h5
-// @match        *://*.copy20.com/h5/*
-// @match        *://copy5000.com/comic/*
-// @match        *://copy5000.com/web/person/*
-// @match        *://copy5000.com/h5
-// @match        *://copy5000.com/h5/*
-// @match        *://*.copy5000.com/comic/*
-// @match        *://*.copy5000.com/web/person/*
-// @match        *://*.copy5000.com/h5
-// @match        *://*.copy5000.com/h5/*
-// @match        *://*.copymanga.tv/comic/*
-// @match        *://*.copymanga.tv/web/person/*
-// @match        *://*.copymanga.tv/h5
-// @match        *://*.copymanga.tv/h5/*
-// @match        *://*.copymanga.site/comic/*
-// @match        *://*.copymanga.site/web/person/*
-// @match        *://*.copymanga.site/h5
-// @match        *://*.copymanga.site/h5/*
-// @match        *://*.copymanga.org/comic/*
-// @match        *://*.copymanga.org/web/person/*
-// @match        *://*.copymanga.org/h5
-// @match        *://*.copymanga.org/h5/*
-// @match        *://copymanga.com/comic/*
-// @match        *://copymanga.com/web/person/*
-// @match        *://copymanga.com/h5
-// @match        *://copymanga.com/h5/*
-// @match        *://*.copymanga.com/comic/*
-// @match        *://*.copymanga.com/web/person/*
-// @match        *://*.copymanga.com/h5
-// @match        *://*.copymanga.com/h5/*
+// @match        *://mangacopy.com/*
+// @match        *://*.mangacopy.com/*
+// @match        *://2026copy.com/*
+// @match        *://*.2026copy.com/*
+// @match        *://2025copy.com/*
+// @match        *://*.2025copy.com/*
+// @match        *://copy20.com/*
+// @match        *://*.copy20.com/*
+// @match        *://copy5000.com/*
+// @match        *://*.copy5000.com/*
+// @match        *://*.copymanga.tv/*
+// @match        *://*.copymanga.site/*
+// @match        *://*.copymanga.org/*
+// @match        *://copymanga.com/*
+// @match        *://*.copymanga.com/*
 // @grant        GM.getValue
 // @grant        GM.setValue
 // @grant        GM.deleteValue
@@ -9181,7 +9136,7 @@ html[data-reader-pointer="mouse"] .ehpeek-reader-page-reload:hover { background:
     };
     fab.addEventListener("click", (event) => {
       event.stopPropagation(), setOpen(!open);
-    }), GM.registerMenuCommand(options.menuLabel ?? "设置", () => {
+    }), typeof GM.registerMenuCommand == "function" && GM.registerMenuCommand(options.menuLabel ?? "设置", () => {
       setOpen(!0);
     });
     let onOutsidePointer = (event) => {
@@ -9196,7 +9151,13 @@ html[data-reader-pointer="mouse"] .ehpeek-reader-page-reload:hover { background:
   var TOP_Z_INDEX = 2147483640;
   async function readGmJson(key, fallback) {
     let raw = await GM.getValue(key, null);
-    return raw ? JSON.parse(raw) : fallback;
+    if (raw == null || raw === "") return fallback;
+    if (typeof raw != "string") return raw;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return fallback;
+    }
   }
   function writeGmJson(key, value) {
     return GM.setValue(key, JSON.stringify(value));
@@ -9221,11 +9182,15 @@ html[data-reader-pointer="mouse"] .ehpeek-reader-page-reload:hover { background:
         let onerror = (error) => {
           console.error("[peeks] Download failed", error), onDownloadError?.(error);
         };
-        return Promise.resolve(GM.download({
+        return typeof GM.download == "function" ? (Promise.resolve(GM.download({
           url,
           name,
           onerror
-        })).catch(onerror), !0;
+        })).catch(onerror), !0) : typeof GM_download == "function" ? (Promise.resolve(GM_download({
+          url,
+          name,
+          onerror
+        })).catch(onerror), !0) : !1;
       }
     };
   }
@@ -9553,7 +9518,7 @@ html[data-reader-pointer="mouse"] .ehpeek-reader-page-reload:hover { background:
 
   // src/site/vue.ts
   function getPageWindow() {
-    return unsafeWindow;
+    return typeof unsafeWindow < "u" ? unsafeWindow : window;
   }
   function getVueInstance(el) {
     return el?.__vue__ ?? null;
@@ -10054,7 +10019,9 @@ a[${CURRENT_CHAPTER_ATTR}="true"] li {
         let handle = injectComicPage(comic);
         activeComicPath = comic.comicPath, refreshActiveComic = handle.refresh;
       }
-    })();
+    })().catch((error) => {
+      console.error("[copypeek] Failed to initialize", error);
+    });
   });
 })();
 /*! Bundled license information:
